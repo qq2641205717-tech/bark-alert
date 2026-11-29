@@ -325,17 +325,56 @@ def _aqi_advice(tag):
         return "请减少户外活动"
     return "请注意防护"
 
-def eq_short(nearest_name, time_str, dist, depth, intensity, source):
-    """地震三段式文案 (副标题 + 正文 2 行, 不含地点全称):
-    subtitle 'MM-DD HH:MM' / L1 '距最近点: …; 深度: …; 烈度: …'
-    / L2 '来源: …'。距另一地点距离为次要字段, 已删掉, 不编数。"""
+def eq_short(nearest_name, time_str, dist, depth, intensity, source, epi_full=None):
+    """地震文案 (副标题 + 正文 3 行):
+    subtitle 'MM-DD HH:MM' / L1 '震中: <震中地名全称>' / L2 '距最近点: …; 深度: …; 烈度: …'
+    / L3 '来源: …'。2026-11-29 徐闻地震教训: 以前正文不写震中全称、
+    标题只写最近监控点 (梧州), 用户收到也认不出是哪里的地震。"""
     depth_txt = _km(depth)
     intensity_txt = str(intensity).strip() if str(intensity).strip() not in ("", "?") else "未取到"
     return (
         _sub(nearest_name, time_str),
+        f"震中: {_txt(epi_full)}",
         f"距{nearest_name}: {_km(dist)}; 深度: {depth_txt}; 烈度: {intensity_txt}",
         f"来源: {_txt(source)}",
     )
+
+_EQ_DIVISIONS = ("自治区", "直辖市", "自治州", "地区", "省", "市", "盟", "州")
+
+def _eq_place(raw):
+    """震中地名简称: 去掉省/市/地区等上级行政区划, 只留县及以下
+    ('广东湛江市徐闻县海域' -> '徐闻县海域'; '新疆和田地区皮山县' -> '皮山县')。
+    英文地名去 'NN km DIR of ' 前缀再取逗号前一段
+    ('52 km NE of Haikou, China' -> 'Haikou')。拿不到写 '未取到'。"""
+    s = _txt(raw)
+    if s == "未取到":
+        return s
+    m = re.match(r"^\d+\s*km\s+\w+\s+of\s+", s)
+    if m:
+        s = s[m.end():]
+        if ", " in s:
+            s = s.split(", ", 1)[0]
+        return s.strip() or "未取到"
+    while True:
+        cut = None
+        for suf in _EQ_DIVISIONS:
+            i = s.find(suf)
+            if 0 <= i < len(s) - len(suf):
+                cut = i + len(suf)
+                break
+        if cut is None:
+            break
+        s = s[cut:]
+    return s or "未取到"
+
+def _eq_title(place, tag, mag, level):
+    """地震标题: 【震中简称】标签 M震级, 标题总长卡在 TITLE_MAX 内,
+    宁可截短地名也不截事件部分。"""
+    event = f"{tag} M{mag}"
+    prefix = "🚨" if level == "critical" else ""
+    budget = TITLE_MAX - len(prefix) - 2 - len(event)
+    p = place if len(place) <= budget else place[:max(budget, 0)]
+    return fmt_title(p, event, prefix=prefix)
 
 def other_loc(nearest_name):
     """返回另一个监控点的名字和到它的距离计算用地点, 供 eq_short 用."""
@@ -934,10 +973,11 @@ def check_earthquake(s):
                 if lvl:
                     level, sound, tag = lvl
                     t = str(e.get("OriginTime",""))
-                    sub, l1, l2 = eq_short(name, t, dist, e.get('Depth','?'),
-                                           intensity, "CENC EEW")
-                    bark(fmt_title(name, f"{tag} M{mag}", prefix="🚨" if level == "critical" else ""),
-                         sub, l1, l2,
+                    epi = _txt(e.get("HypoCenter"))
+                    sub, l1, l2, l3 = eq_short(name, t, dist, e.get('Depth','?'),
+                                               intensity, "CENC EEW", epi)
+                    bark(_eq_title(_eq_place(epi), tag, mag, level),
+                         sub, l1, l2, l3,
                          icon="earthquake", level=level, sound=sound, group="eq",
                          url="https://news.ceic.ac.cn/")
     except Exception as e: print(f"[EQ EEW ERR] {e}")
@@ -960,11 +1000,12 @@ def check_earthquake(s):
                     level, sound, tag = lvl
                     t = str(latest.get("time",""))
                     _src = 'CENC速报'
-                    sub, l1, l2 = eq_short(name, t, dist, latest.get('depth','?'),
-                                           latest.get('intensity') if latest.get('intensity') else '?',
-                                               _src)
-                    bark(fmt_title(name, f"{tag} M{mag}", prefix="🚨" if level == "critical" else ""),
-                         sub, l1, l2,
+                    epi = _txt(latest.get("location") or latest.get("placeName"))
+                    sub, l1, l2, l3 = eq_short(name, t, dist, latest.get('depth','?'),
+                                               latest.get('intensity') if latest.get('intensity') else '?',
+                                                   _src, epi)
+                    bark(_eq_title(_eq_place(epi), tag, mag, level),
+                         sub, l1, l2, l3,
                          icon="earthquake", level=level, sound=sound, group="eq",
                          url="https://news.ceic.ac.cn/")
     except Exception as e: print(f"[EQ LIST ERR] {e}")
@@ -1020,11 +1061,12 @@ def check_earthquake(s):
                     t / 1000, tz=datetime.timezone.utc).strftime("%m-%d %H:%M UTC")
             except Exception:
                 hh = "?"
-            sub, l1, l2 = eq_short(name, hh, dmin,
-                                           coords[2] if len(coords) >= 3 else '?',
-                                               '?', "USGS")
-            bark(fmt_title(name, f"{tag} M{mag}", prefix="🚨" if level == "critical" else ""),
-                 sub, l1, l2,
+            epi = _txt(p.get("place"))
+            sub, l1, l2, l3 = eq_short(name, hh, dmin,
+                                               coords[2] if len(coords) >= 3 else '?',
+                                                   '?', "USGS", epi)
+            bark(_eq_title(_eq_place(epi), tag, mag, level),
+                 sub, l1, l2, l3,
                  icon="earthquake", level=level, sound=sound, group="eq",
                  url="https://earthquake.usgs.gov/")
             s["last_usgs"] = fid
