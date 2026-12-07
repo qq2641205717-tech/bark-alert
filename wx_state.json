@@ -65,13 +65,13 @@
       "last_push": 1796599237.06585
     },
     "通化|暴雪|黄": {
-      "issuetime": "2026/12/07 07:35",
-      "last_push": 1796600437.120113
+      "issuetime": "2026/12/07 08:08",
+      "last_push": 1796602541.279088
     }
   },
   "wx": {
     "通化": {
-      "last_temp": -5.8,
+      "last_temp": -5.9,
       "last_rain_prob": 100,
       "last_aqi": 74,
       "last_wx_code": 0,
@@ -80,19 +80,19 @@
       "last_nxt": 100
     },
     "梧州": {
-      "last_temp": 23.4,
-      "last_rain_prob": 2,
+      "last_temp": 23.6,
+      "last_rain_prob": 24,
       "last_aqi": 52,
       "last_wx_code": 0,
       "last_rain_state": 0,
       "last_rain_change": 1796462124.5069385,
-      "last_nxt": 2
+      "last_nxt": 24
     }
   },
   "last_evening": "2026-12-06",
   "last_morning": "2026-12-07",
   "heartbeat": {
-    "last_ok": "2026-12-07T00:14:32Z",
+    "last_ok": "2026-12-07T00:15:44Z",
     "mode": "weather"
   }
 }
