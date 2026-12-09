@@ -34,7 +34,7 @@
     },
     "梧州|大风|蓝": {
       "issuetime": "2026/12/08 16:49",
-      "last_push": 1796785170.113561
+      "last_push": 1796796050.547309
     },
     "梧州|暴雨|黄": {
       "issuetime": "2026/11/18 10:34",
@@ -80,7 +80,7 @@
       "last_nxt": 0
     },
     "梧州": {
-      "last_temp": 20.5,
+      "last_temp": 20.6,
       "last_rain_prob": 0,
       "last_aqi": 68,
       "last_wx_code": 0,
@@ -92,7 +92,7 @@
   "last_evening": "2026-12-08",
   "last_morning": "2026-12-09",
   "heartbeat": {
-    "last_ok": "2026-12-09T05:59:25Z",
+    "last_ok": "2026-12-09T06:00:52Z",
     "mode": "weather"
   }
 }
