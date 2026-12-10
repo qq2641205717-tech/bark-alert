@@ -71,7 +71,7 @@
   },
   "wx": {
     "通化": {
-      "last_temp": -9.9,
+      "last_temp": -10.0,
       "last_rain_prob": 100,
       "last_aqi": 98,
       "last_wx_code": 0,
@@ -92,7 +92,7 @@
   "last_evening": "2026-12-10",
   "last_morning": "2026-12-10",
   "heartbeat": {
-    "last_ok": "2026-12-10T11:03:26Z",
+    "last_ok": "2026-12-10T11:04:31Z",
     "mode": "weather"
   }
 }
