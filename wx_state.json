@@ -81,18 +81,18 @@
     },
     "梧州": {
       "last_temp": 17.2,
-      "last_rain_prob": 45,
+      "last_rain_prob": 18,
       "last_aqi": 64,
       "last_wx_code": 0,
-      "last_rain_state": 1,
-      "last_rain_change": 1796933727.56579,
-      "last_nxt": 54
+      "last_rain_state": 0,
+      "last_rain_change": 1796958735.9776917,
+      "last_nxt": 18
     }
   },
   "last_evening": "2026-12-10",
   "last_morning": "2026-12-11",
   "heartbeat": {
-    "last_ok": "2026-12-11T03:11:25Z",
+    "last_ok": "2026-12-11T03:12:27Z",
     "mode": "weather"
   }
 }
