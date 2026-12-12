@@ -1,7 +1,7 @@
 {
   "heartbeat": {
-    "last_ok": "2026-12-11T11:31:13Z",
-    "mode": "earthquake"
+    "last_ok": "2026-12-12T04:28:28Z",
+    "mode": "weather"
   },
   "watchdog": {
     "stale_checks": 0,
