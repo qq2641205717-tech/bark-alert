@@ -26,7 +26,7 @@
     },
     "通化|霾|黄": {
       "issuetime": "2026/12/15 10:00",
-      "last_push": 1797300993.440343
+      "last_push": 1797311796.485275
     },
     "梧州|雷电|黄": {
       "issuetime": "2026/12/13 02:47",
@@ -71,7 +71,7 @@
   },
   "wx": {
     "通化": {
-      "last_temp": -7.1,
+      "last_temp": -7.0,
       "last_rain_prob": 0,
       "last_aqi": 126,
       "last_wx_code": 0,
@@ -92,7 +92,7 @@
   "last_evening": "2026-12-14",
   "last_morning": "2026-12-15",
   "heartbeat": {
-    "last_ok": "2026-12-15T05:15:42Z",
+    "last_ok": "2026-12-15T05:16:37Z",
     "mode": "weather"
   }
 }
