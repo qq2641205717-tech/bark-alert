@@ -1,10 +1,10 @@
 {
   "last_eew_id": "202612160254.0001",
   "last_eq_id": "CC.20261218153019.4",
-  "last_tsunami_info": "今後の情報に注意してください。",
+  "last_tsunami_info": "この地震により、日本の沿岸では若干の海面変動があるかもしれませんが、被害の心配はありません。",
   "last_usgs": "us6000uee5",
   "heartbeat": {
-    "last_ok": "2026-12-18T12:58:32Z",
+    "last_ok": "2026-12-18T12:59:18Z",
     "mode": "earthquake"
   }
 }
