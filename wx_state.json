@@ -81,13 +81,13 @@
       "last_push": 1797745589.725169
     },
     "梧州|霜冻|橙": {
-      "issuetime": "2026/12/20 10:42",
-      "last_push": 1797746147.512459
+      "issuetime": "2026/12/20 15:38",
+      "last_push": 1797752741.994857
     }
   },
   "wx": {
     "通化": {
-      "last_temp": -13.0,
+      "last_temp": -13.5,
       "last_rain_prob": 0,
       "last_aqi": 113,
       "last_wx_code": 0,
@@ -96,7 +96,7 @@
       "last_nxt": 0
     },
     "梧州": {
-      "last_temp": 13.1,
+      "last_temp": 13.0,
       "last_rain_prob": 0,
       "last_aqi": 34,
       "last_wx_code": 0,
@@ -108,7 +108,7 @@
   "last_evening": "2026-12-19",
   "last_morning": "2026-12-20",
   "heartbeat": {
-    "last_ok": "2026-12-20T07:44:41Z",
+    "last_ok": "2026-12-20T07:45:44Z",
     "mode": "weather"
   }
 }
