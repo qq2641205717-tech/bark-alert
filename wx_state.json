@@ -86,7 +86,7 @@
     },
     "梧州|冰冻|黄": {
       "issuetime": "2026/12/21 10:00",
-      "last_push": 1797873273.343846
+      "last_push": 1797884138.843564
     }
   },
   "wx": {
@@ -100,7 +100,7 @@
       "last_nxt": 0
     },
     "梧州": {
-      "last_temp": 6.2,
+      "last_temp": 6.1,
       "last_rain_prob": 0,
       "last_aqi": 94,
       "last_wx_code": 0,
@@ -112,7 +112,7 @@
   "last_evening": "2026-12-21",
   "last_morning": "2026-12-21",
   "heartbeat": {
-    "last_ok": "2026-12-21T20:14:33Z",
+    "last_ok": "2026-12-21T20:15:39Z",
     "mode": "weather"
   }
 }
