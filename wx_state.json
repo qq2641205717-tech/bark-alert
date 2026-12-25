@@ -91,9 +91,9 @@
   },
   "wx": {
     "通化": {
-      "last_temp": -27.6,
+      "last_temp": -27.5,
       "last_rain_prob": 0,
-      "last_aqi": 81,
+      "last_aqi": 80,
       "last_wx_code": 0,
       "last_rain_state": 0,
       "last_rain_change": 1797480923.096073,
@@ -102,7 +102,7 @@
     "梧州": {
       "last_temp": 5.8,
       "last_rain_prob": 0,
-      "last_aqi": 89,
+      "last_aqi": 92,
       "last_wx_code": 0,
       "last_rain_state": 0,
       "last_rain_change": 1798146927.216221,
@@ -110,9 +110,9 @@
     }
   },
   "last_evening": "2026-12-25",
-  "last_morning": "2026-12-25",
+  "last_morning": "2026-12-26",
   "heartbeat": {
-    "last_ok": "2026-12-25T22:59:24Z",
+    "last_ok": "2026-12-25T23:00:59Z",
     "mode": "weather"
   }
 }
