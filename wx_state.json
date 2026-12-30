@@ -100,7 +100,7 @@
       "last_nxt": 98
     },
     "梧州": {
-      "last_temp": 14.9,
+      "last_temp": 14.7,
       "last_rain_prob": 0,
       "last_aqi": 125,
       "last_wx_code": 0,
@@ -112,7 +112,7 @@
   "last_evening": "2026-12-30",
   "last_morning": "2026-12-30",
   "heartbeat": {
-    "last_ok": "2026-12-30T14:44:36Z",
+    "last_ok": "2026-12-30T14:45:54Z",
     "mode": "weather"
   }
 }
