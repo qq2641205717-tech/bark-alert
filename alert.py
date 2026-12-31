@@ -38,13 +38,13 @@ Bark 双地点在线预警
   - 首次分流运行时, 各模式从旧 state.json 里只迁移自己那几项
     (见 migrate_legacy_state), 旧文件留作迁移源, 不要删。
 """
-import os, sys, json, math, re, time, urllib.request, datetime
+import os, sys, json, math, re, time, urllib.request, urllib.parse, datetime
 
 # ---------- 双地点 ----------
 LOCATIONS = [
     # 通化寒假暂停 (2026-12-23 用户定, 开学恢复时取消注释即可), 只保留梧州
-    # {"name": "通化", "lat": 41.72, "lon": 125.94, "kw": ["通化"]},
-    {"name": "梧州", "lat": 23.48, "lon": 111.28, "kw": ["梧州"]},
+    # {"name": "通化", "lat": 41.72, "lon": 125.94, "kw": ["通化"], "province": "吉林"},
+    {"name": "梧州", "lat": 23.48, "lon": 111.28, "kw": ["梧州"], "province": "广西"},
 ]
 BARK_KEY   = os.environ.get("BARK_KEY", "")
 STATE_FILE = os.environ.get(
@@ -215,6 +215,24 @@ def _clip(text, n):
     t = "" if text is None else str(text)
     return t if len(t) <= n else t[:n - 1] + "…"
 
+def _disp_width(t):
+    """显示宽度: 中文/全角算2, ASCII算1。一行能放20个汉字=宽度40。"""
+    return sum(2 if ord(c) > 0x2E7F else 1 for c in str(t))
+
+def _clip_line(text, width=40):
+    """正文一行截断按显示宽度算, 不按字符数: 含数字英文的数据行
+    (如「降水10%, AQI 160, PM2.5 20」25字符但只占半行宽)不会被误截。"""
+    t = "" if text is None else str(text)
+    if _disp_width(t) <= width:
+        return t
+    out, w = "", 0
+    for c in t:
+        cw = 2 if ord(c) > 0x2E7F else 1
+        if w + cw > width - 2:  # 给 … 留宽度
+            break
+        out += c; w += cw
+    return out + "…"
+
 def bark(title, subtitle, l1, l2=None, l3=None, l4=None, level="timeSensitive", sound=None, group="wx", url=None, icon=None):
     """苹果通知: title 标题 1 行 / subtitle 副标题 1 行 / body 正文最多 4 行.
     subtitle 为 Bark 官方可选字段, 不传则 iOS 不显示这一行, 本文件总是传.
@@ -228,10 +246,8 @@ def bark(title, subtitle, l1, l2=None, l3=None, l4=None, level="timeSensitive", 
         times = 1
     title = _clip(title, TITLE_MAX)
     subtitle = _clip(subtitle, SUBTITLE_MAX)
-    lines = [_clip(x, BODY_LINE_MAX) for x in (l1, l2, l3, l4) if x]
+    lines = [_clip_line(x, BODY_LINE_MAX * 2) for x in (l1, l2, l3, l4) if x]
     body = "\n".join(lines)
-    if len(body) > BODY_MAX:
-        body = body[:BODY_MAX - 1] + "…"
     payload = {"title": title, "subtitle": subtitle, "body": body,
                "level": level, "group": group}
     if sound: payload["sound"] = sound
@@ -798,12 +814,20 @@ def check_nmc_alerts(s, persist=None):
     - 推完立刻落盘 (persist), 即使后面进程提前退出, 已发标记也不会丢
     """
     try:
-        # 走带重试的 http_get_json (3 次), 不再裸 urlopen 一次失败就丢整轮
-        d = http_get_json(
-            "http://www.nmc.cn/rest/findAlarm?pageNo=1&pageSize=1000&signaltype=&signallevel=&province=",
-            headers={"User-Agent": "Mozilla/5.0"})
-        alerts = d.get("data",{}).get("page",{}).get("list",[])
-        print(f"[NMC] 全国预警{len(alerts)}条, 匹配通化/梧州")
+        # 按省份拉, 不拉全国: 全国活跃预警高峰有1485条, pageSize=1000只拿到
+        # 最近约8小时的, 老预警掉出第一页后3小时持续提醒就断了(2026-12-31实测)。
+        # 按省份拉广西只有35条, 全部在生效的都拿得到。走带重试的 http_get_json。
+        alerts, _seen = [], set()
+        for prov in sorted({loc.get("province", "") for loc in LOCATIONS}):
+            d = http_get_json(
+                "http://www.nmc.cn/rest/findAlarm?pageNo=1&pageSize=1000"
+                f"&signaltype=&signallevel=&province={urllib.parse.quote(prov)}",
+                headers={"User-Agent": "Mozilla/5.0"})
+            for a in d.get("data",{}).get("page",{}).get("list",[]):
+                k = (a.get("title",""), a.get("issuetime",""))
+                if k not in _seen:
+                    _seen.add(k); alerts.append(a)
+        print(f"[NMC] {'/'.join(loc['name'] for loc in LOCATIONS)}所在省预警{len(alerts)}条")
 
         current = {}
         for a in alerts:
@@ -834,6 +858,7 @@ def check_nmc_alerts(s, persist=None):
             if not isinstance(prev, dict):
                 prev = {}
             need_push = False
+            sent_ok = True
             reason = ""
 
             if first_run:
@@ -874,13 +899,17 @@ def check_nmc_alerts(s, persist=None):
                 l1 = _stations_line(info["stations"], matched)
                 l2 = NMC_DESC.get(wtype, "天气出现异常，出门留意变化注意安全")
                 l3 = tag if ns == 1 else f"共{ns}地，{tag}"
-                bark(fmt_title(place, f"{wtype}{color}色预警", prefix="⚠️"),
+                sent_ok = bark(fmt_title(place, f"{wtype}{color}色预警", prefix="⚠️"),
                     f"{_pub}发布",
                         l1, l2, l3,
                             icon=NMC_ICON.get(wtype, "warning"), level=level, sound=sound, group="alert",
                                 url="http://www.nmc.cn/publish/alarm.html")
                 print(f"[NMC] {key} {reason} ({ns}台站)")
 
+            if need_push and not sent_ok:
+                # 推失败不更新记录, 下一分钟按新预警重试, 不把没发出的标成已发
+                print(f"[NMC] {key} 推送失败, 下一分钟重试")
+                continue
             pushed[key] = {"issuetime": info["time"],
                            "last_push": now if need_push else prev.get("last_push", now)}
             if need_push and persist:
@@ -997,8 +1026,9 @@ def check_earthquake(s):
             # 触发条件不变: 只有 JMA 文本里含警报/注意报/预报字样才推, 仍为 critical
             bark(fmt_title("海啸", "海啸预警", prefix="🚨"),
                 _txt(latest.get('location','?')),
-                    f"M{_txt(latest.get('magnitude','?'))}, 震度{_txt(latest.get('shindo','?'))}, {_txt(info)}",
-                        "来源: 日本气象厅",
+                    f"M{_txt(latest.get('magnitude','?'))}, 震度{_txt(latest.get('shindo','?'))}",
+                        "海啸警报已发布, 远离海边",
+                            "来源: 日本气象厅",
                             icon="tsunami", level="critical", sound="alarm", group="tsunami",
                                 url="https://www.jma.go.jp/jma/index.html")
         elif info:
