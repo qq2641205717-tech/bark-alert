@@ -42,7 +42,8 @@ import os, sys, json, math, re, time, urllib.request, datetime
 
 # ---------- 双地点 ----------
 LOCATIONS = [
-    {"name": "通化", "lat": 41.72, "lon": 125.94, "kw": ["通化"]},
+    # 通化寒假暂停 (2026-12-23 用户定, 开学恢复时取消注释即可), 只保留梧州
+    # {"name": "通化", "lat": 41.72, "lon": 125.94, "kw": ["通化"]},
     {"name": "梧州", "lat": 23.48, "lon": 111.28, "kw": ["梧州"]},
 ]
 BARK_KEY   = os.environ.get("BARK_KEY", "")
@@ -167,8 +168,8 @@ def http_get_json(url, timeout=12, retries=3, headers=None):
                 time.sleep(2 if attempt == 1 else 5)
     raise last_exc
 
-# 自设上限: 标题<=16字, 副标题<=20字, 正文每行<=30字、合计<=60字, 整条<=96字
-TITLE_MAX, SUBTITLE_MAX, BODY_LINE_MAX, BODY_MAX = 18, 20, 30, 120
+# 自设上限: 标题<=18字, 副标题<=20字, 正文每行<=20字(一句一行, 不折行)、合计<=80字
+TITLE_MAX, SUBTITLE_MAX, BODY_LINE_MAX, BODY_MAX = 18, 20, 20, 83
 
 # 通知图标: Bark 官方 icon 字段 = 图片 URL, 替换通知里默认的 Bark 图标,
 # 图标缓存在手机上, 同一 URL 只下载一次, 首次下载超 10 秒退回默认图标,
@@ -335,8 +336,8 @@ def eq_short(nearest_name, time_str, dist, depth, intensity, source, epi_full=No
     return (
         _sub(nearest_name, time_str),
         f"震中: {_txt(epi_full)}",
-        f"距{nearest_name}: {_km(dist)}; 深度: {depth_txt}; 烈度: {intensity_txt}",
-        f"来源: {_txt(source)}",
+        f"距{nearest_name}: {_km(dist)}, 深度: {depth_txt}",
+        f"烈度: {intensity_txt}, 来源: {_txt(source)}",
     )
 
 _EQ_DIVISIONS = ("自治区", "直辖市", "自治州", "地区", "省", "市", "盟", "州")
@@ -494,8 +495,9 @@ def check_weather(s, persist=None):
             if lt is not None and abs(temp-lt) >= 5:
                 diff = temp-lt; arrow = "升温" if diff>0 else "降温"
                 bark(fmt_title(name, "温度突变"), _sub(name, now_txt),
-                    f"现在{_deg(temp)}, 体感{_deg(apparent)}, {arrow}{abs(diff):.1f}°",
-                        f"风{wind}km/h, AQI{cur_aqi if cur_aqi is not None else '未取到'}, 注意增减衣物",
+                    f"现在{_deg(temp)}, 体感{_deg(apparent)}",
+                        f"{arrow}{abs(diff):.1f}°, 注意增减衣物",
+                            f"风{wind}km/h, AQI{cur_aqi if cur_aqi is not None else '未取到'}",
                             icon="temp_up" if diff > 0 else "temp_down", level="timeSensitive", group="wx")
             h = d["hourly"]; times=h["time"]; probs=h["precipitation_probability"]
             now = cur["time"]; idx = next((i for i,t in enumerate(times) if t>=now), 0)
@@ -664,7 +666,10 @@ def precise_place(station):
         return s
     if len(parts) == 1:
         p = parts[0]
-        return "广西" if p == "广西壮族自治区" else p
+        if p == "广西壮族自治区":
+            return "广西"
+        # 市级站写市名不带「市」(通化市气象台 -> 通化), 省级保留全称
+        return p[:-1] if p.endswith("市") and len(p) > 2 else p
     rest = parts[1:]
     city = rest[0][:-1] if rest[0].endswith("市") else rest[0]
     if len(rest) == 1:
@@ -690,11 +695,19 @@ def _station_short(station):
         return short if len(short) >= 2 else last
     return last
 
-def _stations_line(stations):
-    """正文第 1 行: 涉及地点短名列举, 不加「涉及：」前缀, 不重复标题里的预警名。
+def _stations_line(stations, matched=None):
+    """正文第 1 行: 只写标题里没有的信息。
+    多站时列举涉及地点短名; 单站是省级预警时写覆盖哪座城市
+    (如吉林省预警为何推给通化); 单站本地预警标题已有精确地点,
+    正文不再重复一遍, 返回 None 让这一行消失。
     iOS 通知正文一行实际约 20 字, 超出会折行, 所以只留一行能放下的, 超出加 等。"""
+    if len(stations) == 1:
+        st = stations[0]
+        if ("省气象台" in st or "自治区气象台" in st) and matched:
+            return f"覆盖{matched}"
+        return None
     names = [_station_short(st) for st in stations]
-    LIMIT = 20
+    LIMIT = 19
     cur, keep = 0, []
     for nm in names:
         add = len(nm) + (1 if keep else 0)
@@ -731,70 +744,69 @@ def _fetch_alarm_blocks(url):
     _DETAIL_CACHE[full] = blocks
     return blocks
 
-def _alarm_guide(url):
-    """详情页防御指南里挑一条对个人有用的, 供通知正文最后一行用。
-    官方指南第一条常是「政府及相关部门按照职责做好X工作」, 对个人没用, 跳过,
-    取第一条个人行动建议; 挑不到或拉不到返回 None (调用方用 NMC_ADVICE 兜底)。
-    同一次运行内按 URL 缓存, 省级匹配和正文提取共用一次请求。"""
-    blocks = _fetch_alarm_blocks(url)
-    if len(blocks) > 1:
-        g = re.sub(r"^.*?防御指南[：:]\s*", "", blocks[1])
-        items = [re.sub(r"^\s*\d+[.、]\s*", "", it).strip(" 。")
-                 for it in re.split(r"[；;]", g)]
-        for it in items:
-            if not it:
-                continue
-            if re.match(r"^(政府|相关部门|有关部门)", it):
-                continue
-            return it
-    return None
-
-# 预警种类 -> 简明影响 (正文第 3 行, 官方正文太长截断后常把关键句切掉, 改用一句能看完的)
+# 预警描述只写两件事: 对你有什么影响 + 你该做什么。
+# 不再摘官方防御指南原文: 里面大半是写给政府、机场、高速公路等单位的
+# (如「加强调度指挥」), 不是用户该做的事, 还会和影响行重复、超出一行。
+# 每句<=20字, 一句一行不折行; 影响和建议不重复同一句话。
 NMC_IMPACT = {
-    "道路冰雪": "道路可能结冰积雪，影响交通",
-    "道路结冰": "道路可能结冰，影响交通",
-    "霾": "能见度较低，空气质量差",
-    "大雾": "能见度低",
-    "暴雪": "降雪量大",
-    "暴雨": "降水量大，可能积水",
+    "道路冰雪": "道路结冰积雪, 路滑",
+    "道路结冰": "路面结冰, 容易打滑",
+    "霾": "空气质量差, 能见度低",
+    "大雾": "能见度低, 看不清路",
+    "暴雪": "降雪量大, 路面积雪",
+    "大雪": "降雪明显, 路面湿滑",
+    "暴雨": "雨势大, 容易积水",
     "寒潮": "气温大幅下降",
     "大风": "风力较大",
     "雷电": "雷电活动频繁",
-    "冰雹": "可能出现冰雹",
-    "高温": "气温较高",
-    "台风": "台风影响，风雨较强",
-    "沙尘暴": "沙尘天气，能见度低",
-    "干旱": "降水偏少，旱情持续",
-    "霜冻": "气温偏低，可能出现霜冻",
+    "冰雹": "可能下冰雹",
+    "高温": "气温高, 容易中暑",
+    "台风": "风雨较强",
+    "沙尘暴": "沙尘大, 能见度低",
+    "干旱": "降水少, 旱情持续",
+    "霜冻": "可能出现霜冻",
     "低温": "气温偏低",
-    "冰冻": "可能出现冻雨，路面湿滑",
-    "雷雨大风": "雷雨大风，风力较强",
-    "海上大风": "海上风力较大",
+    "冰冻": "可能冻雨, 路面湿滑",
+    "冻雨": "可能冻雨, 路面湿滑",
+    "雷雨大风": "雷雨伴大风",
+    "强对流": "短时强风雨, 可能冰雹",
+    "海上大风": "海上风力大",
     "森林火险": "火险等级高",
+    "地质灾害": "可能滑坡, 泥石流",
+    "山洪": "可能暴发山洪",
+    "洪水": "河流水位上涨",
+    "雪灾": "积雪严重, 交通受阻",
 }
 
-# 预警种类 -> 防御建议 (详情页拉不到时的兜底, 只写有用的行动, 不写空话)
+# 预警种类 -> 你该做什么 (只写个人能做的, 不写单位职责)
 NMC_ADVICE = {
-    "道路冰雪": "路面湿滑，减速慢行",
-    "道路结冰": "路面湿滑，减速慢行",
-    "霾": "能见度低，驾驶小心，戴口罩",
-    "大雾": "能见度低，驾驶小心",
-    "暴雪": "降雪量大，尽量减少外出",
-    "暴雨": "降水量大，注意积水",
-    "寒潮": "大幅降温，注意保暖",
-    "大风": "风力较大，注意高空坠物",
-    "雷电": "雷电天气，避免户外活动",
-    "冰雹": "可能有冰雹，注意防护",
-    "高温": "高温天气，注意防暑",
-    "台风": "台风来临，尽量留在室内",
-    "沙尘暴": "沙尘天气，戴口罩，减少外出",
+    "道路冰雪": "出行减速, 防滑防摔",
+    "道路结冰": "走路骑车防滑, 慢行",
+    "霾": "戴口罩, 少户外活动",
+    "大雾": "出行慢行, 开车开雾灯",
+    "暴雪": "尽量少出门, 出门防滑",
+    "大雪": "出行防滑, 注意保暖",
+    "暴雨": "避开低洼积水路段",
+    "寒潮": "添衣保暖, 关好门窗",
+    "大风": "远离广告牌和大树",
+    "雷电": "别在户外和树下停留",
+    "冰雹": "尽量进室内, 护好头",
+    "高温": "多喝水, 避开正午暴晒",
+    "台风": "关好门窗, 尽量留室内",
+    "沙尘暴": "戴口罩护目, 少出门",
     "干旱": "注意节约用水",
-    "霜冻": "气温偏低，注意保暖",
-    "低温": "气温偏低，注意保暖",
-    "冰冻": "路面湿滑，注意交通安全",
-    "雷雨大风": "雷雨大风，避免户外活动",
-    "海上大风": "海上风大，注意安全",
-    "森林火险": "火险等级高，严禁野外用火",
+    "霜冻": "早晚添衣保暖",
+    "低温": "添衣保暖",
+    "冰冻": "出行防滑, 减速慢行",
+    "冻雨": "出行防滑, 减速慢行",
+    "雷雨大风": "避免户外, 远离大树",
+    "强对流": "尽量留室内, 关好门窗",
+    "海上大风": "避免海上活动",
+    "森林火险": "不在野外用火",
+    "地质灾害": "远离山坡和河沟",
+    "山洪": "远离河道和低洼处",
+    "洪水": "远离河道, 别涉水",
+    "雪灾": "尽量少出门, 注意保暖",
 }
 
 def match_provincial_alert(a):
@@ -890,14 +902,13 @@ def check_nmc_alerts(s, persist=None):
                 place = precise_place(info["stations"][0])
                 tag = "持续中" if reason == "持续提醒" else "新预警"
                 _pub = info['time'][5:16].replace('/','-') if len(info['time']) >= 16 else _txt(info['time'])
-                # 正文 4 行, 只写有用的, 不重复标题/副标题已有的信息:
-                # L1 涉及地点 (短名列举) / L2 影响 / L3 防御建议 / L4 站数+状态
-                # 标题已有精确地点+预警名, 所以正文不再重复预警名; 副标题只有时间, 不重复地点
-                guide = _alarm_guide(info.get("url", ""))
-                l1 = _stations_line(info["stations"])
-                l2 = NMC_IMPACT.get(wtype, tag)
-                l3 = guide or NMC_ADVICE.get(wtype, "请注意防范")
-                l4 = f"共{ns}站，{tag}"
+                # 正文最多 4 行, 一句一行(<=20字), 不重复标题/副标题已有的信息:
+                # L1 地点补充(多站列举/省级写覆盖城市, 单站本地不重复) /
+                # L2 对你的影响 / L3 你该做什么 / L4 状态
+                l1 = _stations_line(info["stations"], matched)
+                l2 = NMC_IMPACT.get(wtype, "天气异常, 留意变化")
+                l3 = NMC_ADVICE.get(wtype, "出门留意天气变化")
+                l4 = tag if ns == 1 else f"共{ns}地, {tag}"
                 bark(fmt_title(place, f"{wtype}{color}色预警", prefix="⚠️"),
                     f"{_pub}发布",
                         l1, l2, l3, l4,
@@ -1107,8 +1118,8 @@ def check_watchdog(s):
         wd["last_alert"] = now_ts
         bark(fmt_title("系统", "预警系统存活异常", prefix="⚠️"),
             f"{(now + datetime.timedelta(hours=8)).strftime('%m-%d %H:%M')}",
-                f"上次成功{fmt_iso_bj(last_ok)}, 已停{age_min:.0f}分钟",
-                    "请检查调用方",
+                f"上次成功{fmt_iso_bj(last_ok)}",
+                    f"已停{age_min:.0f}分钟, 请检查调用方",
                         icon="system", level="timeSensitive", group="sys",
                             url="https://github.com/qq2641205717-tech/bark-alert/actions")
 
